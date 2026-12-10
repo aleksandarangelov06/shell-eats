@@ -5,6 +5,9 @@ const SHOW_APK =
   /Android/i.test(navigator.userAgent) &&
   location.hostname !== 'appassets.androidplatform.net'
 
+// Always the newest release's APK (built and signed on the dev PC by release.ps1).
+const APK_URL = 'https://github.com/aleksandarangelov06/shell-eats/releases/latest/download/ShellEats.apk'
+
 const THEMES = [
   ['system', 'System'],
   ['light', 'Light'],
@@ -65,7 +68,7 @@ export default function SettingsPanel({ settings, onChange }) {
       {SHOW_APK && (
         <section>
           <h3>Android app</h3>
-          <a className="btn apk-btn" href={`${import.meta.env.BASE_URL}ShellEats.apk`} download="ShellEats.apk">
+          <a className="btn apk-btn" href={APK_URL} rel="noopener">
             Download the Android app
           </a>
           <p className="muted small">

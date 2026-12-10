@@ -1,9 +1,14 @@
 # Netlify hosting. nutrition.umd.edu sends no CORS headers, so the page asks
 # this site for /umd/... and Netlify forwards it (the same job the Vite dev
 # proxy and the APK's interceptor do).
+# Netlify builds from GitHub on every push to main. A failing lint or test
+# stops the deploy, so a broken build never replaces the live site.
 [build]
-  command = "npm run build"
+  command = "npm run lint && npm test && npm run build"
   publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
 
 [[redirects]]
   from = "/umd/*"
@@ -11,9 +16,3 @@
   status = 200
   force = true
 
-[[headers]]
-  for = "/ShellEats.apk"
-  [headers.values]
-    Content-Type = "application/vnd.android.package-archive"
-    Content-Disposition = "attachment; filename=ShellEats.apk"
-    Cache-Control = "no-cache"

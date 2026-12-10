@@ -17,6 +17,11 @@ powershell -ExecutionPolicy Bypass -File android\build-apk.ps1            # writ
 powershell -ExecutionPolicy Bypass -File android\build-apk.ps1 -Install   # and installs it over adb
 ```
 
+## Publishing
+
+- **Website:** every push to `main` on GitHub makes Netlify lint, test, build and deploy https://shell-eats.netlify.app (settings in `netlify.toml`).
+- **Android app:** `powershell -ExecutionPolicy Bypass -File release.ps1 -Version 0.3 -Notes "What changed"` builds the APK and attaches it to a GitHub release. The Android-only download button in Settings always fetches the latest release. Bump `versionCode` and `versionName` in `android/app/build.gradle` first, and build on the same PC so updates install over the old app.
+
 Other scripts: `npm test`, `npm run lint`, `npm run check:umd` (parses today's real menus for all halls and prints counts; run it if menus look empty).
 
 ## How the data works
