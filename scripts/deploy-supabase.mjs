@@ -1,6 +1,7 @@
 // Deploys the Supabase Edge Function. Copies the parsers it shares with the
 // web app into supabase/functions/_shared, deploys `api` to the project in
-// .env (VITE_SUPABASE_URL), then prints the SQL that schedules the refresh.
+// .env (VITE_SUPABASE_URL). Nothing is scheduled: the function only runs
+// when the app asks it for something.
 //
 //   npx supabase login      (once)
 //   npm run supabase:deploy          (add -- --yes when the CLI can't prompt)
@@ -24,6 +25,3 @@ if (!ref) {
 // --yes skips the CLI's confirmation (needed when it can't prompt).
 const yes = process.argv.includes('--yes') ? ' --yes' : ''
 execSync(`npx -y supabase functions deploy api --project-ref ${ref} --no-verify-jwt --use-api${yes}`, { stdio: 'inherit' })
-const cron = readFileSync('supabase/cron.sql.template', 'utf8').replaceAll('__FUNCTIONS_URL__', `${url}/functions/v1`)
-console.log('\nRun this once in the Supabase SQL editor to schedule the refresh:\n')
-console.log(cron)

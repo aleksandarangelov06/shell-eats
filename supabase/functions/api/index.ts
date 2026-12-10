@@ -2,11 +2,10 @@
 //
 //   GET /api/menu?hall=19&date=2026-12-10  menu + compact labels for its items
 //   GET /api/label?id=119370*1             one full label (item detail sheet)
-//   GET /api/warm                          refresh a little of the week (pg_cron, every 15 min)
 //
-// UMD is only contacted when a cached copy is stale, with one request at a
-// time and a pause between labels, so its load stays flat however many
-// people use the app. Parsers are shared with the web app (_shared/ is
+// Nothing runs in the background: no schedule, no prefetching. UMD is
+// contacted only when someone opens a menu whose cached copy is stale, or
+// opens an item whose label isn't cached, and only for that one page. Parsers are shared with the web app (_shared/ is
 // copied from src/data by scripts/deploy-supabase.mjs).
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { DOMParser } from 'npm:linkedom@0.18'
@@ -20,13 +19,6 @@ const MIN = 60_000
 const HOUR = 60 * MIN
 const DAY = 24 * HOUR
 const LABEL_MAX_AGE = 14 * DAY
-const LABEL_GAP_MS = 500
-const PREFETCH_PER_MENU = 15
-// A function call only gets a couple of seconds of CPU on the free plan, and
-// parsing a menu page takes a few hundred milliseconds, so each warm run does
-// a small slice; running every 15 minutes covers the week.
-const MENUS_PER_WARM = 3
-const PREFETCH_PER_WARM = 20
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -37,8 +29,6 @@ const CORS = {
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false },
 })
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 const json = (body: unknown, status = 200, maxAge = 60) =>
   new Response(JSON.stringify(body), {
@@ -94,18 +84,6 @@ async function fetchLabel(recNum: string) {
   return label
 }
 
-/** Fetches labels one at a time with a pause between, skipping failures. */
-async function prefetchLabels(recNums: string[]) {
-  for (const r of recNums) {
-    try {
-      await fetchLabel(r)
-    } catch {
-      // Try again on a later request.
-    }
-    await sleep(LABEL_GAP_MS)
-  }
-}
-
 async function labelRows(recNums: string[]) {
   const rows = new Map<string, { data: Label; fetched_at: string | null }>()
   for (let i = 0; i < recNums.length; i += 150) {
@@ -127,15 +105,12 @@ async function handleMenu(url: URL) {
   const row = await getMenu(hall, date)
   const recs = recNumsOf(row.data)
   const rows = await labelRows(recs)
+  // Grades for items whose labels are already cached (someone opened them).
   const labels: Record<string, unknown> = {}
-  const missing: string[] = []
   for (const r of recs) {
     const lr = rows.get(r)
     if (lr?.data) labels[r] = compact(lr.data)
-    if (!labelFresh(lr ?? null)) missing.push(r)
   }
-  // Fill a few missing labels after answering; the next visit gets them.
-  if (missing.length) EdgeRuntime.waitUntil(prefetchLabels(missing.slice(0, PREFETCH_PER_MENU)))
 
   return json({ menu: row.data, fetchedAt: Date.parse(row.fetched_at), stale: row.stale, labels })
 }
@@ -155,41 +130,6 @@ async function handleLabel(url: URL) {
   }
 }
 
-async function handleWarm() {
-  const wanted: { hall: string; date: string }[] = []
-  for (let d = 0; d < 7; d++) for (const hall of HALLS) wanted.push({ hall, date: campusIsoDate(d) })
-  const { data: rows } = await db
-    .from('menus')
-    .select('hall_id, date, fetched_at')
-    .gte('date', campusIsoDate(0))
-    .lte('date', campusIsoDate(6))
-  const fetchedAt = new Map((rows ?? []).map((r) => [`${r.hall_id}|${r.date}`, Date.parse(r.fetched_at)]))
-  // Stalest first, so today's menus (stale soonest) come up most often.
-  const stale = wanted
-    .map((w) => ({ ...w, age: Date.now() - (fetchedAt.get(`${w.hall}|${w.date}`) ?? 0) }))
-    .filter((w) => w.age >= menuMaxAge(w.date))
-    .sort((a, b) => b.age - a.age)
-    .slice(0, MENUS_PER_WARM)
-
-  let menus = 0
-  for (const { hall, date } of stale) {
-    try {
-      await getMenu(hall, date)
-      menus++
-    } catch {
-      // UMD unreachable: try next run.
-    }
-    await sleep(1000)
-  }
-  const { data: missing } = await db
-    .from('labels')
-    .select('rec_num')
-    .or(`fetched_at.is.null,fetched_at.lt.${new Date(Date.now() - LABEL_MAX_AGE).toISOString()}`)
-    .limit(PREFETCH_PER_WARM)
-  await prefetchLabels((missing ?? []).map((m) => m.rec_num))
-  return json({ menus, labels: missing?.length ?? 0 }, 200, 0)
-}
-
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS })
   if (req.method !== 'GET') return json({ error: 'GET only' }, 405)
@@ -197,7 +137,6 @@ Deno.serve(async (req) => {
   try {
     if (url.pathname.endsWith('/menu')) return await handleMenu(url)
     if (url.pathname.endsWith('/label')) return await handleLabel(url)
-    if (url.pathname.endsWith('/warm')) return await handleWarm()
     return json({ error: 'Not found' }, 404)
   } catch (err) {
     return json({ error: (err as Error).message }, 502)
