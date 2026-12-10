@@ -10,6 +10,7 @@ import Sheet from './components/Sheet.jsx'
 import ItemSheet from './components/ItemSheet.jsx'
 import SettingsPanel from './components/SettingsPanel.jsx'
 import HallStatus from './components/HallStatus.jsx'
+import UpdateBar from './components/UpdateBar.jsx'
 import HoursSheet from './components/HoursSheet.jsx'
 import { useHistoryOverlay } from './hooks/useHistoryOverlay.js'
 import { dayHours, getHours, hallStatus, peekHours } from './data/hours.js'
@@ -198,6 +199,8 @@ export default function App() {
           </p>
           <p>Not affiliated with the University of Maryland. Menus can change, so check with staff about allergens.</p>
         </footer>
+
+        <UpdateBar />
 
         <Sheet open={Boolean(selected)} onClose={closeItem} title={selected?.item.name ?? 'Item'}>
           {selected && <ItemSheet item={selected.item} station={selected.station} />}

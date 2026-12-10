@@ -1,3 +1,6 @@
+import { IN_APK } from '../data/appUpdate.js'
+import UpdateSection from './UpdateSection.jsx'
+
 // The download only makes sense in a browser on Android, not inside the APK
 // (which is served from appassets.androidplatform.net) or on iPhone and PC.
 const SHOW_APK =
@@ -65,6 +68,8 @@ export default function SettingsPanel({ settings, onChange }) {
         />
       </section>
 
+      {IN_APK() && <UpdateSection />}
+
       {SHOW_APK && (
         <section>
           <h3>Android app</h3>
@@ -94,7 +99,7 @@ export default function SettingsPanel({ settings, onChange }) {
         <h3>About Shell Eats</h3>
         <p>Menus and nutrition facts come live from nutrition.umd.edu. Pictures show the kind of food, not the actual dish.</p>
         <p>Not affiliated with the University of Maryland. Menus can change, so check with dining staff about allergens.</p>
-        <p className="muted small">Food illustrations: Fluent Emoji by Microsoft (MIT license). Version 0.2</p>
+        <p className="muted small">Food illustrations: Fluent Emoji by Microsoft (MIT license). Version 0.3</p>
       </section>
     </div>
   )

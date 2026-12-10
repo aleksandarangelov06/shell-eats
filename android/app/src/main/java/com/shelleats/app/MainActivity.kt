@@ -4,17 +4,25 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.Executors
 
 /**
  * One WebView showing the bundled web build (copied into assets by
@@ -27,6 +35,12 @@ import java.net.URL
 class MainActivity : AppCompatActivity() {
 
     private lateinit var web: WebView
+
+    /** Update checks and downloads run here, off the UI thread. */
+    private val updateIo = Executors.newSingleThreadExecutor()
+
+    /** The APK the last check offered; install() only accepts this URL. */
+    @Volatile private var offeredApkUrl: String? = null
 
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -56,6 +70,8 @@ class MainActivity : AppCompatActivity() {
             allowFileAccess = false
             allowContentAccess = false
         }
+
+        web.addJavascriptInterface(Updater(), "AndroidUpdate")
 
         web.webViewClient = object : WebViewClientCompat() {
             override fun shouldInterceptRequest(
@@ -133,6 +149,87 @@ class MainActivity : AppCompatActivity() {
                 ByteArrayInputStream("Couldn't reach nutrition.umd.edu".toByteArray()),
             )
         }
+    }
+
+    /** Sends a result to the page as a window CustomEvent. */
+    private fun emit(event: String, detailJson: String) {
+        runOnUiThread {
+            web.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('$event', { detail: $detailJson }))",
+                null,
+            )
+        }
+    }
+
+    private fun errorJson(e: Exception): String =
+        JSONObject().put("status", "error").put("error", e.message ?: "Network error").toString()
+
+    /**
+     * The page's side is src/data/appUpdate.js. Results come back as
+     * "shellupdate" events (status: current, available, permission, error)
+     * and "shellupdateprogress" (0 to 100) while downloading.
+     */
+    inner class Updater {
+        @JavascriptInterface
+        fun currentVersion(): String = AppUpdater.installedVersion(this@MainActivity)
+
+        @JavascriptInterface
+        fun check() {
+            updateIo.execute {
+                try {
+                    val release = AppUpdater.fetchLatest()
+                    val current = AppUpdater.installedVersion(this@MainActivity)
+                    offeredApkUrl = release.apkUrl
+                    val out = JSONObject().put("current", current).put("latest", release.version)
+                    if (release.apkUrl != null && AppUpdater.isNewer(release.version, current)) {
+                        out.put("status", "available").put("url", release.apkUrl).put("notes", release.notes)
+                    } else {
+                        out.put("status", "current")
+                    }
+                    emit("shellupdate", out.toString())
+                } catch (e: Exception) {
+                    emit("shellupdate", errorJson(e))
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun install(url: String) {
+            updateIo.execute {
+                try {
+                    if (url != offeredApkUrl || !url.startsWith(AppUpdater.RELEASE_DOWNLOAD_PREFIX)) {
+                        throw IOException("Update not recognised. Check for updates again.")
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                        runOnUiThread {
+                            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                        }
+                        emit("shellupdate", JSONObject().put("status", "permission").toString())
+                        return@execute
+                    }
+                    val apk = File(cacheDir, "update.apk")
+                    AppUpdater.download(url, apk) { pct -> emit("shellupdateprogress", pct.toString()) }
+                    if (!AppUpdater.isNewerBuildOfUs(this@MainActivity, apk)) {
+                        apk.delete()
+                        throw IOException("The download isn't a newer Shell Eats")
+                    }
+                    launchInstaller(apk)
+                    emit("shellupdate", JSONObject().put("status", "installing").toString())
+                } catch (e: Exception) {
+                    emit("shellupdate", errorJson(e))
+                }
+            }
+        }
+    }
+
+    /** The classic installer screen ends on Android's "Open" button, so the app comes straight back. */
+    private fun launchInstaller(apk: File) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runOnUiThread { startActivity(intent) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
