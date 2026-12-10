@@ -1,0 +1,7 @@
+# Shell Eats backend: a shared cache in front of nutrition.umd.edu, so UMD
+# sees one request per menu or label for everyone instead of one per user.
+project_id = "shell-eats"
+
+[functions.api]
+# Public, read-only data; the function itself limits what it will fetch.
+verify_jwt = false

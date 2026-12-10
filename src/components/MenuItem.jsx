@@ -1,15 +1,17 @@
 import { useMemo } from 'react'
 import { tagInfo } from '../data/tags.js'
 import { healthGrade } from '../data/health.js'
-import { useLabel, useNearViewport } from '../hooks/useLabel.js'
+import { useDwell, useLabel } from '../hooks/useLabel.js'
 import { useSettingsValue } from '../settings.js'
+import { API } from '../data/backend.js'
 import FoodIcon from './FoodIcon.jsx'
 import HealthBadge from './HealthBadge.jsx'
 
 export default function MenuItem({ item, onOpen }) {
   const { ratings, pictures } = useSettingsValue()
-  const [ref, near] = useNearViewport()
-  const entry = useLabel(item.recNum, ratings && near)
+  const [ref, near] = useDwell()
+  // With the shared cache, grades come with the menu and rows never fetch.
+  const entry = useLabel(item.recNum, ratings && near && !API)
   const label = entry?.label
   const result = useMemo(() => healthGrade(label), [label])
   const diets = item.tags.filter((t) => tagInfo(t).kind === 'diet')

@@ -1,5 +1,5 @@
 import process from 'node:process'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
 const base = process.env.VITE_BASE_PATH ?? '/'
@@ -15,12 +15,15 @@ const umdProxy = {
   },
 }
 
+const env = loadEnv(process.env.NODE_ENV === 'production' ? 'production' : 'development', process.cwd(), 'VITE_')
+const supabase = env.VITE_SUPABASE_URL ? new URL(env.VITE_SUPABASE_URL).origin : ''
+
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
-  "connect-src 'self' https://docs.google.com",
+  `connect-src 'self' https://docs.google.com${supabase ? ` ${supabase}` : ''}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'none'",

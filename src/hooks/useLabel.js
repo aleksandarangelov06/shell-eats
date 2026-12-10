@@ -12,28 +12,36 @@ export function useLabel(recNum, active = true, options) {
   return entry
 }
 
-/** True once the element has come near the viewport (and stays true). */
-export function useNearViewport() {
+/**
+ * True once the element has stayed on screen for `ms` (and stays true).
+ * Items scrolled past quickly never count, so they never fetch a label.
+ */
+export function useDwell(ms = 1500) {
   const ref = useRef(null)
   const [seen, setSeen] = useState(false)
   useEffect(() => {
     const el = ref.current
-    if (!el || seen) return
-    if (typeof IntersectionObserver === 'undefined') {
-      queueMicrotask(() => setSeen(true))
-      return
-    }
+    if (!el || seen || typeof IntersectionObserver === 'undefined') return
+    let timer = null
     const io = new IntersectionObserver(
-      (list) => {
-        if (list.some((e) => e.isIntersecting)) {
-          setSeen(true)
-          io.disconnect()
+      ([e]) => {
+        if (e.isIntersecting) {
+          timer ??= setTimeout(() => {
+            setSeen(true)
+            io.disconnect()
+          }, ms)
+        } else {
+          clearTimeout(timer)
+          timer = null
         }
       },
-      { rootMargin: '300px 0px' },
+      { threshold: 0.6 },
     )
     io.observe(el)
-    return () => io.disconnect()
-  }, [seen])
+    return () => {
+      clearTimeout(timer)
+      io.disconnect()
+    }
+  }, [seen, ms])
   return [ref, seen]
 }

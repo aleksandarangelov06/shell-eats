@@ -1,0 +1,12 @@
+-- Every 15 minutes, refresh a few stale menus and fill in missing labels a few
+-- at a time. Run once in the SQL editor; the function URL is filled in by
+-- scripts/deploy-supabase.mjs, which prints the finished SQL.
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+
+select cron.unschedule('shell-eats-warm') where exists (select 1 from cron.job where jobname = 'shell-eats-warm');
+select cron.schedule(
+  'shell-eats-warm',
+  '*/15 * * * *',
+  $$ select net.http_get(url := '__FUNCTIONS_URL__/api/warm', timeout_milliseconds := 120000) $$
+);

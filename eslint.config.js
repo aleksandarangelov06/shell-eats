@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'android/app/build', 'android/app/src/main/assets', 'android/build']),
+  globalIgnores(['dist', 'supabase/functions/_shared', 'android/app/build', 'android/app/src/main/assets', 'android/build']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

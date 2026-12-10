@@ -17,3 +17,7 @@ ShellEats*.apk
 android/keystore.properties
 android/keystore
 .netlify
+
+# Supabase CLI state and the database password (never commit)
+supabase/.temp
+supabase/.db-password

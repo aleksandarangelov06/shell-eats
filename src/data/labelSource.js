@@ -1,14 +1,20 @@
 import { compactLabel, parseLabel } from './parseLabel.js'
+import { API } from './backend.js'
 
-// Nutrition labels, one small page per item (about 16 KB). Items ask for
-// theirs as they scroll into view, a few requests run at a time, and results
-// are kept: recipes rarely change, so a label is reused for two weeks.
-// Like menus, labels come through /umd/ (dev proxy, Netlify, or the APK).
+// Nutrition labels, one small page per item (about 16 KB). An item asks for
+// its label only after staying on screen a moment (useDwell), requests go
+// one at a time with a pause between them, and results are kept: recipes
+// rarely change, so a label is reused for two weeks. Opening an item jumps
+// the queue.
+// With the shared cache (backend.js), menus arrive with every item's numbers
+// already (seedLabels), rows never fetch, and only an opened item asks the
+// cache for its full label. Without it, labels come through /umd/.
 
 const STORE_KEY = 'shelleats.labels.v1'
 const KEEP_MS = 14 * 86400000
 const MAX_STORED = 1500
-const CONCURRENCY = 4
+const CONCURRENCY = 1
+const GAP_MS = 400
 const TIMEOUT_MS = 15000
 
 // recNum -> { status: 'loading' | 'ready' | 'error', label, full }
@@ -56,6 +62,14 @@ async function fetchLabel(recNum) {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
   try {
+    if (API) {
+      try {
+        const res = await fetch(`${API}/label?id=${encodeURIComponent(recNum)}`, { signal: ctrl.signal })
+        if (res.ok) return (await res.json()).label ?? null
+      } catch (err) {
+        if (err.name === 'AbortError') throw err
+      }
+    }
     const res = await fetch(`${import.meta.env.BASE_URL}umd/label.aspx?RecNumAndPort=${encodeURIComponent(recNum)}`, { signal: ctrl.signal })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return parseLabel(await res.text())
@@ -76,8 +90,11 @@ function pump() {
       })
       .catch(() => set(recNum, { status: 'error', label: null }))
       .finally(() => {
-        running--
-        pump()
+        // Pause before the next one so UMD never sees a burst.
+        setTimeout(() => {
+          running--
+          pump()
+        }, GAP_MS)
       })
   }
 }
@@ -115,6 +132,27 @@ export function requestLabel(recNum, { full = false, priority = false } = {}) {
   if (priority) queue.unshift(recNum)
   else queue.push(recNum)
   pump()
+}
+
+/**
+ * Labels that arrived with a menu from the shared cache: just the numbers a
+ * grade needs (no ingredients), so they count as not full.
+ */
+export function seedLabels(map) {
+  if (!map) return
+  const store = loadStore()
+  let changed = false
+  for (const [recNum, label] of Object.entries(map)) {
+    const e = entries.get(recNum)
+    if (!label || e?.full || e?.status === 'loading') continue
+    entries.set(recNum, { status: 'ready', label, full: false })
+    store[recNum] = { at: Date.now(), label }
+    changed = true
+  }
+  if (changed) {
+    saveSoon()
+    for (const l of listeners) l()
+  }
 }
 
 export function subscribeLabels(listener) {
