@@ -294,3 +294,54 @@ main { flex: 1; padding: 12px 16px 24px; }
 @media (min-width: 1500px) { .stations { columns: 3 340px; } }
 
 .apk-btn { display: block; text-align: center; text-decoration: none; margin: 4px 0 8px; padding: 12px 18px; }
+
+/* Open / closed indicator above the meals. */
+.hall-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+.status-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+.status-text { flex: 1; min-width: 0; font-weight: 600; }
+.status-open .status-dot { background: var(--g-a); box-shadow: 0 0 0 4px color-mix(in srgb, var(--g-a) 20%, transparent); }
+.status-closing { background: var(--warn-soft); border-color: var(--warn); }
+.status-closing .status-dot { background: var(--g-d); }
+.status-closing .status-text { color: var(--warn); }
+.status-closed { background: color-mix(in srgb, var(--g-e) 10%, var(--surface)); border-color: color-mix(in srgb, var(--g-e) 45%, var(--line)); }
+.status-closed .status-dot { background: var(--g-e); }
+.status-unknown .status-dot { background: var(--g-c); }
+.status-unknown .status-text, .status-loading .status-text { font-weight: 500; color: var(--muted); }
+.hours-btn {
+  flex: none;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+.hours-btn:hover { background: var(--surface-2); }
+
+.tab-name { display: block; }
+.tab-hours { display: block; font-size: 0.72rem; font-weight: 500; color: var(--muted); margin-top: 1px; }
+.tab-hours.closed { color: var(--g-e); }
+
+.hours-sheet h2 { margin: 0 0 12px; font-size: 1.3rem; }
+.hours-days { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 4px; }
+.hours-day { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.hours-day.today { border-color: var(--accent); background: var(--accent-soft); }
+.hours-day h3 { margin: 0 0 4px; font-size: 0.95rem; }
+.hours-day dl { margin: 0; }
+.hours-day dl div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; font-size: 0.9rem; }
+.hours-day dt { color: var(--muted); }
+.hours-day dd { margin: 0; font-variant-numeric: tabular-nums; }
+.closed-row dd, .closed-text { color: var(--g-e); }
+.closed-text { margin: 0; font-size: 0.9rem; }

@@ -9,7 +9,10 @@ import { Notice, Skeleton, UpdatedLine } from './components/StatusBanner.jsx'
 import Sheet from './components/Sheet.jsx'
 import ItemSheet from './components/ItemSheet.jsx'
 import SettingsPanel from './components/SettingsPanel.jsx'
+import HallStatus from './components/HallStatus.jsx'
+import HoursSheet from './components/HoursSheet.jsx'
 import { useHistoryOverlay } from './hooks/useHistoryOverlay.js'
+import { dayHours, getHours, hallStatus, peekHours } from './data/hours.js'
 import { SettingsContext, useSettings } from './settings.js'
 import { HALLS, hallById } from './data/halls.js'
 import { upcomingDates } from './data/dates.js'
@@ -49,6 +52,22 @@ export default function App() {
   const closeItem = useHistoryOverlay(Boolean(selected), () => setSelected(null))
   const closeSettings = useHistoryOverlay(settingsOpen, () => setSettingsOpen(false))
   const headerRef = useRef(null)
+  const [hoursOpen, setHoursOpen] = useState(false)
+  const closeHours = useHistoryOverlay(hoursOpen, () => setHoursOpen(false))
+  const [hours, setHours] = useState(() => peekHours())
+  const [hoursError, setHoursError] = useState(false)
+
+  // Hours change rarely; getHours keeps a copy for three hours.
+  useEffect(() => {
+    let alive = true
+    getHours().then(
+      (h) => alive && (setHours(h), setHoursError(false)),
+      () => alive && setHoursError(true),
+    )
+    return () => {
+      alive = false
+    }
+  }, [reload])
 
   // The PC sidebar sticks just under the header, whatever height it wraps to.
   useEffect(() => {
@@ -112,6 +131,9 @@ export default function App() {
   if (mealIndex < 0) mealIndex = defaultMealIndex(mealNames, new Date(now))
   const meal = meals[mealIndex]
 
+  const status = hours ? hallStatus(hours.hours, hall.hoursName, date, new Date(now)) : hoursError ? { kind: 'unknown', text: 'Couldn’t load today’s hours' } : null
+  const day = hours ? dayHours(hours.hours, hall.hoursName, date) : null
+
   const shown = useMemo(() => (meal ? filterStations(meal.stations, filters) : []), [meal, filters])
   const filtering = filters.query.trim() || filters.diets.length || filters.avoid.length
 
@@ -161,7 +183,8 @@ export default function App() {
 
         <main className="layout">
           <aside className="side">
-            <MealTabs meals={meals} index={mealIndex} onChange={setMealName} />
+            <HallStatus status={status} onHours={() => setHoursOpen(true)} />
+            <MealTabs meals={meals} index={mealIndex} onChange={setMealName} day={day} />
             {meals.length > 0 && <FilterBar filters={filters} onChange={setFilters} />}
             <UpdatedLine fetchedAt={current?.fetchedAt} stale={current?.stale} loading={loading} now={now} onRefresh={refresh} />
           </aside>
@@ -178,6 +201,9 @@ export default function App() {
 
         <Sheet open={Boolean(selected)} onClose={closeItem} title={selected?.item.name ?? 'Item'}>
           {selected && <ItemSheet item={selected.item} station={selected.station} />}
+        </Sheet>
+        <Sheet open={hoursOpen} onClose={closeHours} title="Dining hall hours">
+          {hoursOpen && <HoursSheet hours={hours} error={hoursError} initialHall={hall.id} dates={dates} now={new Date(now)} />}
         </Sheet>
         <Sheet open={settingsOpen} onClose={closeSettings} title="Settings" variant="side">
           <SettingsPanel settings={settings} onChange={updateSettings} />

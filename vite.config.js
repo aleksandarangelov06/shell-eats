@@ -20,7 +20,7 @@ const CSP = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
-  "connect-src 'self'",
+  "connect-src 'self' https://docs.google.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'none'",
