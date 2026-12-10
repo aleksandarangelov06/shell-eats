@@ -1,0 +1,123 @@
+import { compactLabel, parseLabel } from './parseLabel.js'
+
+// Nutrition labels, one small page per item (about 16 KB). Items ask for
+// theirs as they scroll into view, a few requests run at a time, and results
+// are kept: recipes rarely change, so a label is reused for two weeks.
+// Like menus, labels come through /umd/ (dev proxy, Netlify, or the APK).
+
+const STORE_KEY = 'shelleats.labels.v1'
+const KEEP_MS = 14 * 86400000
+const MAX_STORED = 1500
+const CONCURRENCY = 4
+const TIMEOUT_MS = 15000
+
+// recNum -> { status: 'loading' | 'ready' | 'error', label, full }
+const entries = new Map()
+const listeners = new Set()
+const queue = []
+let running = 0
+let stored = null
+
+function loadStore() {
+  if (stored) return stored
+  try {
+    stored = JSON.parse(localStorage.getItem(STORE_KEY)) ?? {}
+  } catch {
+    stored = {}
+  }
+  const cutoff = Date.now() - KEEP_MS
+  for (const [k, v] of Object.entries(stored)) if (!v || v.at < cutoff) delete stored[k]
+  return stored
+}
+
+let saveTimer = null
+function saveSoon() {
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    const keys = Object.keys(stored)
+    if (keys.length > MAX_STORED) {
+      keys.sort((a, b) => stored[a].at - stored[b].at)
+      for (const k of keys.slice(0, keys.length - MAX_STORED)) delete stored[k]
+    }
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(stored))
+    } catch {
+      // Full or blocked: labels just get fetched again next time.
+    }
+  }, 1000)
+}
+
+function set(recNum, entry) {
+  entries.set(recNum, entry)
+  for (const l of listeners) l()
+}
+
+async function fetchLabel(recNum) {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}umd/label.aspx?RecNumAndPort=${encodeURIComponent(recNum)}`, { signal: ctrl.signal })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return parseLabel(await res.text())
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function pump() {
+  while (running < CONCURRENCY && queue.length) {
+    const recNum = queue.shift()
+    running++
+    fetchLabel(recNum)
+      .then((label) => {
+        set(recNum, { status: 'ready', label, full: true })
+        loadStore()[recNum] = { at: Date.now(), label: compactLabel(label) }
+        saveSoon()
+      })
+      .catch(() => set(recNum, { status: 'error', label: null }))
+      .finally(() => {
+        running--
+        pump()
+      })
+  }
+}
+
+/**
+ * Current state for an item's label, without fetching. A label from the
+ * long-lived cache has no ingredients (full: false).
+ */
+export function getLabelEntry(recNum) {
+  if (!recNum) return null
+  const e = entries.get(recNum)
+  if (e) return e
+  const s = loadStore()[recNum]
+  if (s) {
+    const entry = { status: 'ready', label: s.label, full: false }
+    entries.set(recNum, entry)
+    return entry
+  }
+  return null
+}
+
+/** Queue a fetch if there's nothing usable yet. full: true also wants ingredients. */
+export function requestLabel(recNum, { full = false, priority = false } = {}) {
+  if (!recNum) return
+  const e = getLabelEntry(recNum)
+  if (e?.status === 'loading') {
+    if (priority) {
+      const i = queue.indexOf(recNum)
+      if (i > 0) queue.unshift(...queue.splice(i, 1))
+    }
+    return
+  }
+  if (e && e.status === 'ready' && (e.full || !full)) return
+  set(recNum, { ...(e ?? { label: null }), status: 'loading' })
+  if (priority) queue.unshift(recNum)
+  else queue.push(recNum)
+  pump()
+}
+
+export function subscribeLabels(listener) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A turtle shell seen from above: oval rim, hexagon center, plate seams.
+     The 108dp canvas keeps the art inside the adaptive icon's 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@color/icon_fg"
+        android:pathData="M54,30 C72,30 84,40 84,55 C84,70 72,79 54,79 C36,79 24,70 24,55 C24,40 36,30 54,30 Z" />
+    <path
+        android:fillColor="@color/icon_bg"
+        android:pathData="M54,42 L64,48 L64,60 L54,66 L44,60 L44,48 Z" />
+    <path
+        android:strokeColor="@color/icon_bg"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M44,48 L32,43 M64,48 L76,43 M44,60 L33,67 M64,60 L75,67 M54,66 L54,76 M54,42 L54,33" />
+</vector>

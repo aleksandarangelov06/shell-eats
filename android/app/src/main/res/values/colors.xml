@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Matches the page background (bg in src/index.css), so there's no flash before the page paints. -->
+    <color name="window_bg">#f4f6f1</color>
+    <color name="icon_bg">#2f7d4f</color>
+    <color name="icon_fg">#e9f5ec</color>
+    <bool name="light_bars">true</bool>
+</resources>

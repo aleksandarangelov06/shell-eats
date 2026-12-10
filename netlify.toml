@@ -1,0 +1,19 @@
+# Netlify hosting. nutrition.umd.edu sends no CORS headers, so the page asks
+# this site for /umd/... and Netlify forwards it (the same job the Vite dev
+# proxy and the APK's interceptor do).
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[[redirects]]
+  from = "/umd/*"
+  to = "https://nutrition.umd.edu/:splat"
+  status = 200
+  force = true
+
+[[headers]]
+  for = "/ShellEats.apk"
+  [headers.values]
+    Content-Type = "application/vnd.android.package-archive"
+    Content-Disposition = "attachment; filename=ShellEats.apk"
+    Cache-Control = "no-cache"

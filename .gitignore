@@ -1,0 +1,19 @@
+node_modules
+dist
+*.local
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+
+# Android APK build
+android/local.properties
+android/.gradle
+android/build
+android/app/build
+android/app/src/main/assets
+ShellEats*.apk
+android/keystore.properties
+android/keystore
+.netlify
